@@ -2,6 +2,9 @@ import mongoose from "mongoose";
 import validator from "validator";
 import bcrypt from "bcrypt";
 
+export const ROLES = ["user", "guide", "lead-guide", "admin"] as const;
+export type Role = (typeof ROLES)[number]
+
 const userSchema = new mongoose.Schema(
   {
     name: {
@@ -43,6 +46,11 @@ const userSchema = new mongoose.Schema(
       type: String,
       trim: true,
     },
+    role: {
+      type: String,
+      enum: ROLES,
+      default: 'user'
+    }
   },
   {
     methods: {

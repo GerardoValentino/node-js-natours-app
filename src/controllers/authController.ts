@@ -1,5 +1,5 @@
 import type { Request, Response, NextFunction } from "express";
-import { User } from "../models/userModel.js";
+import { User, type Role } from "../models/userModel.js";
 import { catchAsync } from "../utils/catchAsync.js";
 import jwt, { type SignOptions } from "jsonwebtoken";
 import { AppError } from "../utils/appError.js";
@@ -103,3 +103,16 @@ export const login = catchAsync(
     });
   },
 );
+
+export const restrictTo = (...roles: Role[]) => {
+  return (req: Request, res: Response, next: NextFunction) => {
+    // roles ['admin', 'lead-guide']. role='user'
+    const userRole = req.user?.role ?? "user";
+
+    if(!roles.includes(userRole)) {
+      return next(new AppError('You do not have permission to perform this action', 403))
+    }
+
+    next();
+  }
+}
