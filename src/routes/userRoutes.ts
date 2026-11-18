@@ -1,5 +1,10 @@
 import express from "express";
-import { login, signUp } from "../controllers/authController.js";
+import {
+  forgotPassword,
+  login,
+  resetPassword,
+  signUp,
+} from "../controllers/authController.js";
 
 import {
   createUser,
@@ -13,6 +18,9 @@ const router = express.Router();
 
 router.post("/signup", signUp);
 router.post("/login", login);
+
+router.post("/forgotPassword", forgotPassword);
+router.patch("/resetPassword/:token", resetPassword);
 
 router.route("/").get(getAllUsers).post(createUser);
 // router.route("/:id").get(getUser).patch(updateUser).delete(deleteUser);

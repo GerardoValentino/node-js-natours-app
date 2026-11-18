@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import validator from "validator";
 import bcrypt from "bcrypt";
+import crypto from "crypto"
 
 export const ROLES = ["user", "guide", "lead-guide", "admin"] as const;
 export type Role = (typeof ROLES)[number]
@@ -42,6 +43,8 @@ const userSchema = new mongoose.Schema(
       },
     },
     passwordChangedAt: Date,
+    passwordResetToken: String,
+    passwordResetExpires: Date,
     photo: {
       type: String,
       trim: true,
@@ -70,9 +73,33 @@ const userSchema = new mongoose.Schema(
 
         return false;
       },
+
+      createPasswordResetToken() {
+        const doc = this as unknown as {
+          passwordResetToken?: string;
+          passwordResetExpires?: Date;
+        };
+
+        const resetToken = crypto.randomBytes(32).toString('hex');
+
+        doc.passwordResetToken = crypto
+          .createHash('sha256')
+          .update(resetToken)
+          .digest('hex');
+
+        doc.passwordResetExpires = new Date(Date.now() + 10 * 60 * 1000);
+
+        return resetToken;
+      }
     },
   },
 );
+
+userSchema.pre('save', async function() {
+  if(!this.isModified('password') || this.isNew) return;
+
+  this.passwordChangedAt = new Date(Date.now() - 1000);
+})
 
 userSchema.pre("save", async function () {
   if (!this.isModified("password")) return;
