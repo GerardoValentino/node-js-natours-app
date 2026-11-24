@@ -1,16 +1,35 @@
 import type { Request, Response, NextFunction } from "express";
 import { User, type Role } from "../models/userModel.js";
+import type { HydratedDocument, InferSchemaType } from "mongoose";
 import { catchAsync } from "../utils/catchAsync.js";
 import jwt, { type SignOptions } from "jsonwebtoken";
 import { AppError } from "../utils/appError.js";
 import { sendEmail } from "../utils/email.js";
 import crypto from "crypto";
 
+type UserDocument = HydratedDocument<InferSchemaType<typeof User.schema>>;
+
 const signToken = (id: string) => {
   return jwt.sign({ id }, process.env.JWT_SECRET!, {
     expiresIn: process.env.JWT_EXPIRES_IN as NonNullable<
       SignOptions["expiresIn"]
     >,
+  });
+};
+
+const createSendToken = (
+  user: UserDocument,
+  statusCode: number,
+  res: Response,
+) => {
+  const token = signToken(user.id);
+
+  res.status(statusCode).json({
+    status: "success",
+    token,
+    data: {
+      user,
+    },
   });
 };
 
@@ -76,15 +95,7 @@ export const signUp = catchAsync(
       passwordConfirm: req.body.passwordConfirm,
     });
 
-    const token = signToken(newUser.id);
-
-    res.status(201).json({
-      status: "success",
-      token,
-      data: {
-        user: newUser,
-      },
-    });
+    createSendToken(newUser, 201, res);
   },
 );
 
@@ -110,12 +121,7 @@ export const login = catchAsync(
     }
 
     // 3) If everything is ok, send token to client
-    const token = signToken(user.id);
-
-    res.status(200).json({
-      status: "success",
-      token,
-    });
+    createSendToken(user, 200, res);
   },
 );
 
@@ -193,7 +199,7 @@ export const resetPassword = catchAsync(
 
     // 2) If token has not expired, and there is user, set the new password
     if (!user) {
-      return next(new AppError('Token is invalid or has expired', 400));
+      return next(new AppError("Token is invalid or has expired", 400));
     }
 
     user.password = req.body.password;
@@ -206,11 +212,32 @@ export const resetPassword = catchAsync(
     // 3) Update changedPasswordAt property for the user
     // 4) Log the user in, send JWT
 
-    const token = signToken(user.id);
+    createSendToken(user, 200, res);
+  },
+);
 
-    res.status(200).json({
-      status: 'success',
-      token
-    })
+export const updatePassword = catchAsync(
+  async (req: Request, res: Response, next: NextFunction) => {
+    // 1) Get user from collection
+    const user = await User.findById(req.user?.id).select("+password");
+
+    if (!user) return next(new AppError("User not found", 404));
+
+    if (
+      !(await user.correctPassword(req.body.passwordCurrent, user.password))
+    ) {
+      return next(new AppError("Your current password is wrong", 401));
+    }
+
+    // 2) Check if posted current password is correct
+    user.password = req.body.password;
+    user.passwordConfirm = req.body.passwordConfirm;
+
+    await user.save();
+    // User.findByIdAndUpdate will NOT work as intended!!
+
+    // 3) Update the password
+    // 4) Log user in, send JWT back to the user
+    createSendToken(user, 200, res);
   },
 );
