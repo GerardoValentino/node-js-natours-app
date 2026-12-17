@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+import mongoose, { Query } from "mongoose";
 import validator from "validator";
 import bcrypt from "bcrypt";
 import crypto from "crypto"
@@ -53,6 +53,11 @@ const userSchema = new mongoose.Schema(
       type: String,
       enum: ROLES,
       default: 'user'
+    },
+    active: {
+      type: Boolean,
+      default: true,
+      select: false
     }
   },
   {
@@ -100,6 +105,12 @@ userSchema.pre('save', async function() {
 
   this.passwordChangedAt = new Date(Date.now() - 1000);
 })
+
+userSchema.pre(/^find/, function(this: Query<unknown, unknown>) {
+  // this points to the current query
+  this.find({ active: { $ne: false } });
+})
+
 
 userSchema.pre("save", async function () {
   if (!this.isModified("password")) return;
